@@ -70,7 +70,7 @@ public class AuthController {
                 .build();
     }
 
-    ResponseEntity<TokenResponse> respondWithTokens(AuthTokens tokens) {
+    private ResponseEntity<TokenResponse> respondWithTokens(AuthTokens tokens) {
         ResponseCookie cookie = buildRefreshTokenCookie(tokens.refreshToken(), refreshTokenExpirationMs / 1000);
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, cookie.toString())

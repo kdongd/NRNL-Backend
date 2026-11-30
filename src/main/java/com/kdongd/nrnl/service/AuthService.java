@@ -212,33 +212,18 @@ public class AuthService {
                             )
                     ));
 
-            return issueLoginTokens(user);
+            String accessToken = jwtTokenProvider.createAccessToken(
+                    user.getId(),
+                    user.getEmail()
+            );
+
+            String refreshToken = issueRefreshToken(
+                    user.getId(),
+                    UUID.randomUUID().toString()
+            );
+
+            return new AuthTokens(accessToken, refreshToken);
         });
-    }
-
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public AuthTokens loginWithKakao(String providerId) {
-        try {
-            return transactionTemplate.execute(status -> {
-                User user = userRepository.findByKakaoLink(providerId)
-                        .or(() -> userRepository.findByProviderAndProviderId(AuthProvider.KAKAO, providerId))
-                        .orElseGet(() -> userRepository.save(User.createOAuth(
-                                "kakao-" + UUID.randomUUID() + "@accounts.invalid",
-                                AuthProvider.KAKAO, providerId)));
-                return issueLoginTokens(user);
-            });
-        } catch (DataIntegrityViolationException conflict) {
-            return transactionTemplate.execute(status -> issueLoginTokens(
-                    userRepository.findByKakaoLink(providerId)
-                            .or(() -> userRepository.findByProviderAndProviderId(AuthProvider.KAKAO, providerId))
-                            .orElseThrow(() -> conflict)));
-        }
-    }
-
-    private AuthTokens issueLoginTokens(User user) {
-        String accessToken = jwtTokenProvider.createAccessToken(user.getId(), user.getEmail());
-        String refreshToken = issueRefreshToken(user.getId(), UUID.randomUUID().toString());
-        return new AuthTokens(accessToken, refreshToken);
     }
 
     @Transactional(noRollbackFor = InvalidRefreshTokenException.class)

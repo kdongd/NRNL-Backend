@@ -7,7 +7,6 @@ import com.kdongd.nrnl.dto.AuthTokens;
 import com.kdongd.nrnl.dto.GoogleLoginRequest;
 import com.kdongd.nrnl.repository.UserRepository;
 import com.kdongd.nrnl.security.GoogleIdTokenValidator;
-import com.kdongd.nrnl.security.JwtTokenProvider;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,34 +42,6 @@ class AuthServiceLoginWithGoogleIntegrationTest {
 
     @Autowired
     private UserRepository userRepository;
-
-    @Autowired
-    private KakaoAccountLinkService kakaoLinks;
-
-    @Autowired
-    private JwtTokenProvider jwtTokenProvider;
-
-    @Test
-    void linkedKakaoLoginUsesTheExistingGoogleUserId() {
-        User google = User.createOAuth("link-google@test.com", AuthProvider.GOOGLE, "linked-google");
-        google.updateNickname("기존러너");
-        long googleId = userRepository.save(google).getId();
-
-        String kakaoId = "123456789";
-        long oldKakaoId = jwtTokenProvider.getUserId(authService.loginWithKakao(kakaoId).accessToken());
-        assertThat(oldKakaoId).isNotEqualTo(googleId);
-
-        assertThat(kakaoLinks.status(googleId).canLink()).isTrue();
-        kakaoLinks.link(googleId, kakaoId);
-        assertThat(kakaoLinks.status(googleId).canLink()).isFalse();
-        assertThat(kakaoLinks.status(googleId).providers()).containsExactly(AuthProvider.GOOGLE, AuthProvider.KAKAO);
-        kakaoLinks.link(googleId, kakaoId);
-
-        AuthTokens tokens = authService.loginWithKakao(kakaoId);
-        assertThat(jwtTokenProvider.getUserId(tokens.accessToken())).isEqualTo(googleId);
-        assertThat(userRepository.findById(googleId).orElseThrow().getNickname()).isEqualTo("기존러너");
-        assertThat(userRepository.findById(oldKakaoId)).isPresent();
-    }
 
     // 구글 서버로 실제 네트워크 요청이 나가지 않도록 검증 로직만 목 처리.
     // DB/트랜잭션 관련된 빈은 전부 실제 빈을 그대로 사용합니다.
