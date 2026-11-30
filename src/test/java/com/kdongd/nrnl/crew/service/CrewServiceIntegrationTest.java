@@ -161,6 +161,24 @@ class CrewServiceIntegrationTest {
     }
 
     @Test
+    void rejectsTransferringLeadershipToSelf() {
+        long leader = user();
+        CrewResponse crew = create("Self" + suffix(), leader);
+
+        assertThatThrownBy(() -> service.transferLeadership(crew.id(), leader, leader))
+                .isInstanceOfSatisfying(CrewException.class, error -> {
+                    assertThat(error.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(error.getMessage()).isEqualTo("자기 자신에게는 크루장 권한을 넘길 수 없습니다");
+                });
+        assertThat(service.findMembers(crew.id()))
+                .singleElement()
+                .satisfies(member -> {
+                    assertThat(member.userId()).isEqualTo(leader);
+                    assertThat(member.leader()).isTrue();
+                });
+    }
+
+    @Test
     void concurrentApprovalsCannotClaimTheSameFinalSeat() throws Exception {
         long leader = user();
         CrewResponse crew = create("Capacity" + suffix(), leader);

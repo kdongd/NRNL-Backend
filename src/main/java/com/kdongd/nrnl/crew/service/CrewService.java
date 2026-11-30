@@ -167,6 +167,9 @@ public class CrewService {
     public void transferLeadership(Long crewId, Long userId, Long targetUserId) {
         Crew crew = lockCrew(crewId);
         requireLeader(crew, userId);
+        if (userId.equals(targetUserId)) {
+            throw CrewException.badRequest("자기 자신에게는 크루장 권한을 넘길 수 없습니다");
+        }
         if (!members.existsByCrewIdAndUserId(crewId, targetUserId)) {
             throw CrewException.notFound("크루원을 찾을 수 없습니다");
         }
