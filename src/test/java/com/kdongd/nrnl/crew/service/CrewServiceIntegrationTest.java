@@ -75,8 +75,7 @@ class CrewServiceIntegrationTest {
         assertThat(first.sports()).containsExactlyInAnyOrderElementsOf(SPORTS);
         assertThat(service.findById(first.id()).memberCount()).isEqualTo(2);
         assertThat(service.search(null, null, null, PageRequest.of(0, 10)).getContent()).isNotEmpty();
-        var firstPage = service.search(prefix, WorkoutType.BOXING, CrewStatus.OPEN,
-                PageRequest.of(0, 1, Sort.by("name").ascending()));
+        var firstPage = service.search(prefix, WorkoutType.BOXING, CrewStatus.OPEN, PageRequest.of(0, 1));
         assertThat(firstPage.getTotalElements()).isEqualTo(2);
         assertThat(firstPage.getContent()).extracting(CrewResponse::id).containsExactly(second.id());
         assertThat(service.search(prefix, WorkoutType.BOXING, CrewStatus.OPEN, PageRequest.of(1, 1))
@@ -84,6 +83,16 @@ class CrewServiceIntegrationTest {
         assertThat(service.search(prefix + "rUN", WorkoutType.RUNNING, CrewStatus.OPEN, PageRequest.of(0, 10))
                 .getContent()).singleElement().satisfies(crew -> assertThat(crew.memberCount()).isEqualTo(2));
         assertThat(service.search("%", null, CrewStatus.OPEN, PageRequest.of(0, 10))).isEmpty();
+    }
+
+    @Test
+    void rejectsSortParametersOnCrewLists() {
+        long leader = user();
+        CrewResponse crew = create("Sort" + suffix(), leader);
+        PageRequest sortedByName = PageRequest.of(0, 10, Sort.by("name").ascending());
+
+        assertStatus(HttpStatus.BAD_REQUEST, () -> service.search(null, null, null, sortedByName));
+        assertStatus(HttpStatus.BAD_REQUEST, () -> service.findApplications(crew.id(), leader, sortedByName));
     }
 
     @Test
@@ -179,6 +188,26 @@ class CrewServiceIntegrationTest {
     }
 
     @Test
+    void rejectsApplicationWhenApplicantAlreadyBelongsToThreeCrews() {
+        long applicant = user();
+        create("MineA" + suffix(), applicant);
+        for (int i = 0; i < 2; i++) {
+            long leader = user();
+            CrewResponse joined = create("Join" + suffix(), leader);
+            service.approve(joined.id(), service.apply(joined.id(), applicant).id(), leader);
+        }
+        long fourthLeader = user();
+        CrewResponse fourthCrew = create("Fourth" + suffix(), fourthLeader);
+
+        assertThatThrownBy(() -> service.apply(fourthCrew.id(), applicant))
+                .isInstanceOfSatisfying(CrewException.class, error -> {
+                    assertThat(error.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(error.getMessage()).isEqualTo("크루는 최대 3개까지 소속될 수 있습니다");
+                });
+        assertThat(service.findApplications(fourthCrew.id(), fourthLeader, PageRequest.of(0, 10))).isEmpty();
+    }
+
+    @Test
     void concurrentApprovalsCannotClaimTheSameFinalSeat() throws Exception {
         long leader = user();
         CrewResponse crew = create("Capacity" + suffix(), leader);
@@ -216,7 +245,7 @@ class CrewServiceIntegrationTest {
         assertThat(jdbc.queryForObject("select count(*) from crew_member where user_id = ?",
                 Long.class, applicant)).isEqualTo(3);
         CrewResponse fifthCrew = create("Fifth" + suffix(), user());
-        assertThat(service.apply(fifthCrew.id(), applicant).status()).isEqualTo(CrewApplicationStatus.PENDING);
+        assertConflict(() -> service.apply(fifthCrew.id(), applicant));
     }
 
     @Test

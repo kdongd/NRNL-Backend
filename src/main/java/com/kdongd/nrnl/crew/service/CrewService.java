@@ -22,7 +22,6 @@ import com.kdongd.nrnl.repository.UserRepository;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -74,7 +73,7 @@ public class CrewService {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Page<CrewResponse> search(String name, WorkoutType sport, CrewStatus status, Pageable pageable) {
         return crews.search(name == null ? "" : name.toLowerCase(Locale.ROOT), sport == null ? WorkoutType.RUNNING : sport,
-                        sport == null, status, unsorted(pageable))
+                        sport == null, status, requireUnsorted(pageable))
                 .map(row -> CrewResponse.from(row.getCrew(), row.getMemberCount()));
     }
 
@@ -118,6 +117,8 @@ public class CrewService {
         }
         requireCapacity(crew);
         requireNonMember(crewId, userId);
+        // 신청 단계에서도 소속 한도를 확인한다. 신청 후 다른 크루에 가입할 수 있으므로 승인 단계의 확인은 유지한다.
+        requireMembershipSlot(userId);
         if (applications.existsByCrewIdAndUserIdAndStatus(crewId, userId, CrewApplicationStatus.PENDING)) {
             throw CrewException.conflict("이미 대기 중인 가입 신청이 있습니다");
         }
@@ -128,7 +129,7 @@ public class CrewService {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Page<CrewApplicationResponse> findApplications(Long crewId, Long userId, Pageable pageable) {
         requireLeader(findCrew(crewId), userId);
-        return applications.findAllByCrewIdOrderByCreatedAtDescIdDesc(crewId, unsorted(pageable))
+        return applications.findAllByCrewIdOrderByCreatedAtDescIdDesc(crewId, requireUnsorted(pageable))
                 .map(CrewApplicationResponse::from);
     }
 
@@ -279,9 +280,12 @@ public class CrewService {
         }
     }
 
-    private Pageable unsorted(Pageable pageable) {
-        return pageable.isPaged()
-                ? PageRequest.of(pageable.getPageNumber(), pageable.getPageSize())
-                : Pageable.unpaged();
+    // 크루 목록과 가입 신청 목록은 최신순으로 고정한다.
+    // 정렬 파라미터를 조용히 무시하지 않고, 다른 목록 API처럼 400으로 거절한다.
+    private Pageable requireUnsorted(Pageable pageable) {
+        if (pageable.getSort().isSorted()) {
+            throw CrewException.badRequest("크루 목록은 최신순으로 고정되어 정렬 조건을 지정할 수 없습니다");
+        }
+        return pageable;
     }
 }

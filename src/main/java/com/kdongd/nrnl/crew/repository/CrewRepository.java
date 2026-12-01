@@ -25,13 +25,13 @@ public interface CrewRepository extends JpaRepository<Crew, Long> {
             select c as crew,
                    (select count(m) from CrewMember m where m.crewId = c.id) as memberCount
             from Crew c
-            where locate(:name, translate(c.name, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz')) > 0
+            where locate(:name, lower(c.name)) > 0
               and (:anySport = true or :sport member of c.sports)
               and c.status = coalesce(:status, c.status)
             order by c.createdAt desc, c.id desc
             """, countQuery = """
             select count(c) from Crew c
-            where locate(:name, translate(c.name, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz')) > 0
+            where locate(:name, lower(c.name)) > 0
               and (:anySport = true or :sport member of c.sports)
               and c.status = coalesce(:status, c.status)
             """)
