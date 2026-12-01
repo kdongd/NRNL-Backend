@@ -49,3 +49,8 @@ openai:
   reasoning-effort: low
   # 한 번 호출에서 쓸 수 있는 최대 출력 토큰
   max-output-tokens: 4000
+
+kakao:
+  client-id: ${KAKAO_CLIENT_ID:}
+  client-secret: ${KAKAO_CLIENT_SECRET:}
+  redirect-uris: ${KAKAO_REDIRECT_URIS:http://localhost:5173/auth/kakao/callback}

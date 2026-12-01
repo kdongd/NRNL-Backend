@@ -17,6 +17,7 @@ import com.kdongd.nrnl.exception.InvalidGoogleTokenException;
 import com.kdongd.nrnl.exception.InvalidRefreshTokenException;
 import com.kdongd.nrnl.security.CustomAuthenticationEntryPoint;
 import com.kdongd.nrnl.security.JwtTokenProvider;
+import com.kdongd.nrnl.security.RefreshTokenCookies;
 import com.kdongd.nrnl.service.AuthService;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.DisplayName;
@@ -41,7 +42,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(AuthController.class)
-@Import({SecurityConfig.class, JwtTokenProvider.class, CustomAuthenticationEntryPoint.class})
+@Import({SecurityConfig.class, JwtTokenProvider.class, CustomAuthenticationEntryPoint.class, RefreshTokenCookies.class})
 class AuthControllerTest {
 
     @Autowired
