@@ -1,12 +1,12 @@
 package com.kdongd.nrnl.service;
 
 import com.kdongd.nrnl.domain.AuthProvider;
+import com.kdongd.nrnl.exception.AuthenticatedUserNotFoundException;
+import com.kdongd.nrnl.exception.KakaoAuthException;
 import com.kdongd.nrnl.repository.UserRepository;
-import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
@@ -23,7 +23,7 @@ public class KakaoAccountLinkService {
     @Transactional(readOnly = true)
     public LoginLinks status(long userId) {
         var user = users.findById(userId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+                .orElseThrow(() -> new AuthenticatedUserNotFoundException(userId));
         if (user.getProvider() == AuthProvider.GOOGLE) {
             boolean linked = users.hasKakaoLink(userId);
             return new LoginLinks(!linked, linked
@@ -39,9 +39,9 @@ public class KakaoAccountLinkService {
     @Transactional
     public void link(long userId, String providerId) {
         var target = users.findById(userId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+                .orElseThrow(() -> new AuthenticatedUserNotFoundException(userId));
         if (target.getProvider() != AuthProvider.GOOGLE) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "기존 Google 계정에서 연결해주세요.");
+            throw KakaoAuthException.conflict("기존 Google 계정에서 연결해주세요.");
         }
 
         var linked = users.findByKakaoLink(providerId);
@@ -79,7 +79,7 @@ public class KakaoAccountLinkService {
                 userId, userId, userId, userId, userId));
     }
 
-    private static ResponseStatusException conflict() {
-        return new ResponseStatusException(HttpStatus.CONFLICT, "기록이 있거나 이미 연결된 카카오 계정입니다.");
+    private static KakaoAuthException conflict() {
+        return KakaoAuthException.conflict("기록이 있거나 이미 연결된 카카오 계정입니다.");
     }
 }

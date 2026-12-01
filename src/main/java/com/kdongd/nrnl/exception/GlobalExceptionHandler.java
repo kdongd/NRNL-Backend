@@ -20,6 +20,12 @@ public class GlobalExceptionHandler {
                 .body(new ErrorResponse(e.getStatus().value(), e.getMessage(), List.of()));
     }
 
+    @ExceptionHandler(KakaoAuthException.class)
+    public ResponseEntity<ErrorResponse> handleKakaoAuthException(KakaoAuthException e) {
+        return ResponseEntity.status(e.getStatus())
+                .body(new ErrorResponse(e.getStatus().value(), e.getMessage(), List.of()));
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ErrorResponse> handleValidationException(MethodArgumentNotValidException e) {
         List<ErrorResponse.FieldError> errors = e.getBindingResult().getFieldErrors().stream()
