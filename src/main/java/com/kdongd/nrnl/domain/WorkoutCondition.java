@@ -29,6 +29,10 @@ public class WorkoutCondition {
     @JoinColumn(name = "workout_id", nullable = false, unique = true)
     private Workout workout;
 
+    // 조회 성능용 복사본: workout.owner의 id. 운동 소유자는 바뀌지 않으므로 생성 때 한 번만 넣는다.
+    @Column(name = "user_id", nullable = false, updatable = false)
+    private Long userId;
+
     // 운동 체감 강도 1~5
     @Column(nullable = false)
     private Integer rpe;
@@ -65,6 +69,7 @@ public class WorkoutCondition {
             String memo
     ) {
         this.workout = workout;
+        this.userId = workout.getOwner().getId();
         this.rpe = rpe;
         this.bodyCondition = bodyCondition;
         this.pains.putAll(pains);
