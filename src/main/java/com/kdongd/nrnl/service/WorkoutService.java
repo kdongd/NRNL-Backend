@@ -14,6 +14,7 @@ import com.kdongd.nrnl.exception.AuthenticatedUserNotFoundException;
 import com.kdongd.nrnl.exception.InvalidSortPropertyException;
 import com.kdongd.nrnl.exception.WorkoutNotFoundException;
 import com.kdongd.nrnl.exception.WorkoutTypeMismatchException;
+import com.kdongd.nrnl.repository.CoachingCacheRepository;
 import com.kdongd.nrnl.repository.UserRepository;
 import com.kdongd.nrnl.repository.WorkoutQueryRepository;
 import com.kdongd.nrnl.repository.WorkoutRepository;
@@ -38,15 +39,22 @@ public class WorkoutService {
     private final WorkoutRepository repository;
     private final WorkoutQueryRepository queryRepository;
     private final UserRepository userRepository;
+    private final CoachingCacheRepository coachingCacheRepository;
 
-    public WorkoutService(WorkoutRepository repository, WorkoutQueryRepository queryRepository, UserRepository userRepository) {
+    public WorkoutService(WorkoutRepository repository, WorkoutQueryRepository queryRepository,
+                          UserRepository userRepository, CoachingCacheRepository coachingCacheRepository) {
         this.repository = repository;
         this.queryRepository = queryRepository;
         this.userRepository = userRepository;
+        this.coachingCacheRepository = coachingCacheRepository;
     }
 
     @Transactional
     public Workout save(WorkoutForm form, Long userId) {
+        // 코칭 입력(최근 운동 목록)이 바뀌므로 캐시를 지운다.
+        // deleteByUserId는 영속성 컨텍스트를 비우므로(clearAutomatically) 반드시 엔티티를 읽기 전에 호출한다.
+        coachingCacheRepository.deleteByUserId(userId);
+
         User owner = resolveOwner(userId);
 
         Workout workout = switch (form.type()) {
@@ -76,6 +84,9 @@ public class WorkoutService {
 
     @Transactional
     public void delete(Long id, Long userId) {
+        // 코칭 입력이 바뀌므로 캐시를 지운다. 엔티티를 읽기 전에 호출해야 한다. (save 참고)
+        coachingCacheRepository.deleteByUserId(userId);
+
         Workout workout = repository.findById(id).orElseThrow(() -> new WorkoutNotFoundException(id));
         validateOwner(workout, userId);
         repository.delete(workout);
@@ -83,6 +94,10 @@ public class WorkoutService {
 
     @Transactional
     public Workout update(Long id, WorkoutForm form, Long userId) {
+        // 코칭 입력이 바뀌므로 캐시를 지운다.
+        // 엔티티를 읽은 뒤에 부르면 영속성 컨텍스트가 비워져 아래 수정 내용이 저장되지 않는다.
+        coachingCacheRepository.deleteByUserId(userId);
+
         Workout workout = repository.findById(id).orElseThrow(() -> new WorkoutNotFoundException(id));
         validateOwner(workout, userId);
 
