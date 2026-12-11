@@ -27,6 +27,7 @@ public interface WorkoutConditionRepository extends JpaRepository<WorkoutConditi
                                                              @Param("to") LocalDateTime to);
 
     // 코칭 캐시 키용: 회원의 가장 최근에 저장된 컨디션 id (컨디션이 없으면 empty)
-    @Query("select max(c.id) from WorkoutCondition c where c.workout.owner.id = :userId")
+    // user_id 칸 + (user_id, id desc) 인덱스로 운동 테이블과 합치지 않고 바로 찾는다.
+    @Query("select max(c.id) from WorkoutCondition c where c.userId = :userId")
     Optional<Long> findLastConditionIdByOwner(@Param("userId") Long userId);
 }
