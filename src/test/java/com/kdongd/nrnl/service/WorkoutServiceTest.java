@@ -13,6 +13,7 @@ import com.kdongd.nrnl.dto.WorkoutStatByType;
 import com.kdongd.nrnl.exception.InvalidSortPropertyException;
 import com.kdongd.nrnl.exception.WorkoutNotFoundException;
 import com.kdongd.nrnl.exception.WorkoutTypeMismatchException;
+import com.kdongd.nrnl.repository.CoachingCacheRepository;
 import com.kdongd.nrnl.repository.UserRepository;
 import com.kdongd.nrnl.repository.WorkoutQueryRepository;
 import com.kdongd.nrnl.repository.WorkoutRepository;
@@ -50,6 +51,9 @@ class WorkoutServiceTest {
     @Mock
     private UserRepository userRepository;
 
+    @Mock
+    private CoachingCacheRepository coachingCacheRepository;
+
     private final LocalDateTime now = LocalDateTime.now();
 
     private final User owner = createOwnerWithId(1L);
@@ -61,7 +65,7 @@ class WorkoutServiceTest {
     }
 
     private WorkoutService service() {
-        return new WorkoutService(repository, queryRepository, userRepository);
+        return new WorkoutService(repository, queryRepository, userRepository, coachingCacheRepository);
     }
 
     @Test
@@ -323,5 +327,47 @@ class WorkoutServiceTest {
 
         assertThat(result).hasSize(1);
         verify(queryRepository).statsByType(1L, from, to);
+    }
+
+    @Test
+    @DisplayName("운동 기록을 저장하면 그 회원의 코칭 캐시가 삭제된다")
+    void save_deletesCoachingCache() {
+        WorkoutForm form = new WorkoutForm(
+                WorkoutType.RUNNING, 30, "메모", now, null,
+                5.0, "한강", 300,
+                null, null, null);
+        RunningWorkout saved = RunningWorkout.create(owner, 30, "메모", now, 5.0, "한강", 300);
+        given(userRepository.findById(1L)).willReturn(Optional.of(owner));
+        given(repository.save(any())).willReturn(saved);
+
+        service().save(form, 1L);
+
+        verify(coachingCacheRepository).deleteByUserId(1L);
+    }
+
+    @Test
+    @DisplayName("운동 기록을 수정하면 그 회원의 코칭 캐시가 삭제된다")
+    void update_deletesCoachingCache() {
+        RunningWorkout existing = RunningWorkout.create(owner, 30, "메모", now, 5.0, "한강", 300);
+        given(repository.findById(1L)).willReturn(Optional.of(existing));
+        WorkoutForm form = new WorkoutForm(
+                WorkoutType.RUNNING, 60, "메모", now, null,
+                10.0, "한강", 500,
+                null, null, null);
+
+        service().update(1L, form, 1L);
+
+        verify(coachingCacheRepository).deleteByUserId(1L);
+    }
+
+    @Test
+    @DisplayName("운동 기록을 삭제하면 그 회원의 코칭 캐시가 삭제된다")
+    void delete_deletesCoachingCache() {
+        RunningWorkout workout = RunningWorkout.create(owner, 30, "메모", now, 5.0, "한강", 300);
+        given(repository.findById(1L)).willReturn(Optional.of(workout));
+
+        service().delete(1L, 1L);
+
+        verify(coachingCacheRepository).deleteByUserId(1L);
     }
 }
