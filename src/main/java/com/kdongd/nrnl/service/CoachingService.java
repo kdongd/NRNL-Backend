@@ -22,6 +22,12 @@ public class CoachingService {
     private final LlmCoachingClient llmClient;
     private final CoachingCacheStore cacheStore;
 
+    // 같은 회원·같은 마지막 컨디션 id의 코칭 요청이 동시에 들어오면 모델 호출은 한 번만 한다.
+    // 서버 인스턴스 안에서만 동작한다. (인스턴스가 여러 대가 되면 별도 방법이 필요)
+    private final SingleFlight<FlightKey, CoachingAdvice> singleFlight = new SingleFlight<>();
+
+    private record FlightKey(Long userId, Long lastConditionId) {}
+
     public CoachingService(
             CoachingDataReader dataReader,
             CoachingPromptBuilder promptBuilder,
@@ -73,12 +79,14 @@ public class CoachingService {
             }
         }
 
-        // 캐시가 없을 때만 LLM 호출
+        // 캐시가 없을 때만 LLM 호출.
+        // 같은 키로 동시에 들어온 요청은 한 명만 호출하고, 나머지는 그 결과를 기다려 받는다.
         CoachingAdvice advice;
 
         try {
-            advice = llmClient.generate(
-                    promptBuilder.build(context)
+            advice = singleFlight.run(
+                    new FlightKey(userId, lastConditionId),
+                    () -> generateAndCache(userId, lastConditionId, context)
             );
         } catch (LlmUnavailableException e) {
 
@@ -92,11 +100,6 @@ public class CoachingService {
                     null,
                     CoachingStatus.UNAVAILABLE
             );
-        }
-
-        // 생성한 코칭을 DB에 저장
-        if (lastConditionId != null) {
-            saveCache(userId, lastConditionId, advice);
         }
 
         return new CoachingResult(
@@ -133,6 +136,35 @@ public class CoachingService {
                         advice,
                         CoachingStatus.GENERATED
                 ));
+    }
+
+    // single-flight 안에서 실행되는 작업: 모델 호출 + 캐시 저장.
+    // 저장이 끝난 뒤에 줄이 풀리므로, 풀린 직후 들어온 요청은 캐시에서 바로 읽는다.
+    private CoachingAdvice generateAndCache(
+            Long userId,
+            Long lastConditionId,
+            CoachingContext context
+    ) {
+        // 기다리는 사이에 다른 요청이 이미 저장했을 수 있으니 한 번 더 확인
+        if (lastConditionId != null) {
+            Optional<CoachingAdvice> cached =
+                    cacheStore.find(userId, lastConditionId);
+
+            if (cached.isPresent()) {
+                return cached.get();
+            }
+        }
+
+        CoachingAdvice advice = llmClient.generate(
+                promptBuilder.build(context)
+        );
+
+        // 생성한 코칭을 DB에 저장
+        if (lastConditionId != null) {
+            saveCache(userId, lastConditionId, advice);
+        }
+
+        return advice;
     }
 
     // 캐시 저장 실패가 코칭 응답 실패로 이어지지 않도록 처리
